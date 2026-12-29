@@ -9,19 +9,18 @@ class Bucket{
   async delete(k){for(const a of Array.isArray(k)?k:[k])this.data.delete(a)}
 }
 const env={BUCKET:new Bucket(),ACCESS_AUD:'test'};
-const admin=(path,method='GET',data,headers={})=>{let body=data===undefined?undefined:JSON.stringify(data);return route(new Request('https://mennu.com/travel/admin'+path,{method,body,headers:{origin:'https://mennu.com','content-type':'application/json',...headers}}),env,()=>true)};
-const pub=(path,opts)=>route(new Request('https://mennu.com/travel'+path,opts),env,()=>false);
+const admin=(path,method='GET',data,headers={})=>{let body=data===undefined?undefined:JSON.stringify(data);return route(new Request('https://mennu.com/blog/admin'+path,{method,body,headers:{origin:'https://mennu.com','content-type':'application/json',...headers}}),env,()=>true)};
+const pub=(path,opts)=>route(new Request('https://mennu.com/blog'+path,opts),env,()=>false);
 assert.equal((await pub('')).status,200);
 assert.equal((await pub('/admin')).status,403);
 assert.equal(await authorized(new Request('https://mennu.com'),env),false);
 assert.equal((await admin('')).status,200);
-const trip=await (await admin('/api/trips','POST',{name:'Winter trip'})).json();
 const id=crypto.randomUUID(),mid=crypto.randomUUID();
-let draft={tripId:trip.id,date:'2026-12-29',title:'First stop',text:'A private story <script>alert(1)</script>',media:[]};
-let r=await (await admin('/api/entries/'+id,'PUT',{draft,mode:'draft',version:null})).json();assert.ok(r.version);
+let draft={tags:['Art','art','Museum'],date:'2026-12-29',title:'First stop',text:'A private story <script>alert(1)</script>',media:[]};
+let r=await (await admin('/api/entries/'+id,'PUT',{draft,mode:'draft',version:null})).json();assert.ok(r.version);assert.deepEqual(r.draft.tags,['Art','Museum']);
 assert.equal((await pub('/entry/'+id)).status,404);
 const bytes=new Uint8Array([255,216,255,217]);
-const upl=await route(new Request('https://mennu.com/travel/admin/api/upload/'+id+'/'+mid,{method:'PUT',headers:{origin:'https://mennu.com','content-type':'image/jpeg','content-length':String(bytes.length)},body:bytes}),env,()=>true);assert.equal(upl.status,200,await upl.text());
+const upl=await route(new Request('https://mennu.com/blog/admin/api/upload/'+id+'/'+mid,{method:'PUT',headers:{origin:'https://mennu.com','content-type':'image/jpeg','content-length':String(bytes.length)},body:bytes}),env,()=>true);assert.equal(upl.status,200,await upl.text());
 draft.media=[{id:mid,type:'image/jpeg',caption:'Test'}];
 r=await (await admin('/api/entries/'+id,'PUT',{draft,mode:'draft',version:r.version})).json();assert.ok(r.version);
 assert.equal((await pub('/media/'+id+'/'+mid)).status,404);
@@ -36,5 +35,21 @@ assert.equal((await admin('/api/entries/'+id,'PUT',{draft,mode:'draft',version:'
 r=await (await admin('/api/entries/'+id,'PUT',{draft,mode:'unpublish',version:r.version})).json();assert.equal(r.published,null);assert.equal((await pub('/media/'+id+'/'+mid)).status,404);
 assert.equal((await admin('/api/entries/'+id,'DELETE',{version:r.version})).status,200);
 assert.equal((await admin('/media/'+id+'/'+mid)).status,404);
-assert.equal((await admin('/api/trips','POST',{name:'external'},{origin:'https://evil.test'})).status,403);
+assert.equal((await admin('/api/entries/'+id,'PUT',{draft,version:null,mode:'draft'},{origin:'https://evil.test'})).status,403);
+// No required tag, title, or trip; a single sentence is a complete post.
+const id2=crypto.randomUUID();
+const plain={date:'2026-12-30',title:'',text:'A witty observation',media:[]};
+const r2=await (await admin('/api/entries/'+id2,'PUT',{draft:plain,mode:'publish',version:null})).json();
+assert.deepEqual(r2.published.tags,[]);
+const direct=await(await pub('/entry/'+id2)).text();assert.ok(direct.includes('A witty observation'));assert.ok(!direct.includes('<h2>'));
+// Legacy records are preserved in place and old trip names appear as tags.
+const old=crypto.randomUUID(),oldTrip=crypto.randomUUID(),legacy={...plain,date:'2026-12-29',title:'Museum',tripId:oldTrip,tripName:'Winter trip',text:'Legacy post',publishedAt:'2026-12-29T10:00:00Z'};
+await env.BUCKET.put('entries/'+old+'.json',JSON.stringify({id:old,draft:legacy,published:legacy,updatedAt:legacy.publishedAt}));
+const home=await(await pub('')).text();assert.ok(home.indexOf('A witty observation')<home.indexOf('Legacy post'));assert.ok(home.includes('Winter trip'));
+const tagPage=await(await pub('?tag=Winter%20trip')).text();assert.ok(tagPage.includes('Legacy post'));assert.ok(!tagPage.includes('A witty observation'));
+assert.ok((await(await pub('?trip='+oldTrip)).text()).includes('Legacy post'));
+const oldUrl=await route(new Request('https://mennu.com/travel/entry/'+old+'?x=1'),env,()=>false);
+assert.equal(oldUrl.status,308);assert.equal(oldUrl.headers.get('Location'),'https://mennu.com/blog/entry/'+old+'?x=1');
+const oldAdmin=await route(new Request('https://mennu.com/travel/admin'),env,()=>false);assert.equal(oldAdmin.status,308);assert.equal(oldAdmin.headers.get('Location'),'https://mennu.com/blog/admin');
 console.log('PASS: draft privacy, media upload, authenticated access, publishing, range playback, draft edits, stale writes, unpublishing, deletion, XSS escaping, cross-origin protection.');
+
