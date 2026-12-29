@@ -1,18 +1,21 @@
-# mennu TRAVEL
+# mennu BLOG
 
-The family travel journal runs as an isolated Cloudflare Worker at /travel, with the owner editor at /travel/admin. The existing archive application and its routing remain independent. Source is kept in this repository; deployment is managed through Cloudflare rather than Vercel because the existing apex website uses a Worker.
+A general-purpose personal blog, with public posts at https://mennu.com/blog and private posting at https://mennu.com/blog/admin. The existing Cloudflare Worker and private R2 bucket from mennu TRAVEL are reused; the legacy resource names and directory are deliberately retained to avoid moving data or replacing infrastructure.
 
 ## Posting
-Open the admin page on a phone; authenticate using the configured owner email and one-time code. Create a trip, compose an entry, attach photos or videos, save privately or publish. Editing a published entry saves changes privately until Publish is chosen again. Unpublish removes the public snapshot without deleting the draft.
+Sign in on a phone using the configured owner email and one-time code. Write as little or as much as desired; titles, tags (comma-separated), text and media are optional individually. A published post must have at least one title, text or attachment. Save drafts privately and publish explicitly. Editing a published post preserves its earlier public version until Publish is selected. Unpublish hides the public version without deleting the draft.
+
+## Public blog
+Posts appear newest date first, with direct links via the date or title. Tags are optional and clickable to filter the feed. Legacy trip names are shown as tags when no explicit tags exist, without rewriting old records. Legacy travel URLs redirect to their matching blog URLs, preserving entry IDs and query strings. The storage records and attachments have not moved.
 
 ## Storage and security
-Use a dedicated private R2 binding named BUCKET. No public R2 domain is needed. Configure ACCESS_AUD, ACCESS_TEAM and OWNER_EMAIL as Worker environment bindings. A path-scoped Access application must protect the owner area including its descendants. The Worker independently verifies the signed Access JWT, checks its audience, issuer, expiry and owner email, and checks same-origin writes. Public attachment requests are authorized against the published snapshot. The journal is marked noindex; it remains accessible to anyone with the URL. Photos are re-encoded as JPEG; MP4/MOV clips undergo best-effort container metadata removal. Do not publish precise real-time locations or media that visually reveals them. Video compatibility varies by device/codec.
+The existing private R2 binding BUCKET stays unchanged. Configure ACCESS_AUD, ACCESS_TEAM and OWNER_EMAIL as runtime bindings. The same path-scoped Access app now protects /blog/admin and descendants. The Worker verifies the JWT and same-origin writes, and public media access is checked against the published snapshot. The blog remains noindex, but published content is publicly accessible to anyone with the URL. Photos are re-encoded; MP4/MOV container metadata is stripped on a best-effort basis. Avoid sharing precise live locations.
 
 ## Deployment
-Use the Cloudflare Worker module entrypoint worker.mjs, the R2 binding and the Access settings above, plus exact /travel and /travel/* routes on the existing proxied host. No apex DNS change is required. Rollback consists of removing only the two travel routes or restoring the prior travel Worker version, leaving the original archive routes and private bucket untouched. No user data or deployment credentials belong in this public repository.
+The module entrypoint is travel/worker.mjs. The original Worker handles both /blog and /blog/* and the legacy /travel and /travel/* routes for redirects. No changes to apex DNS or the existing archive Worker. Roll back by restoring the previous Worker version and changing the Access app domain back to /travel/admin, then removing only the new blog route pair. Keep the R2 bucket intact and private. No credentials or user data belong in this public repository.
 
 ## Validation
-Run `node travel/test.mjs` from the repo root. Tests use an in-memory R2 implementation to validate anonymous denial, draft isolation, upload, publish, media range requests, draft edits, stale-write handling, unpublish, delete, escaping and origin validation. Separately verify real R2 write/read/delete, public and private route status, and an owner sign-in and upload from a phone.
+Run `node travel/test.mjs` from the repo root. Tests exercise privacy, media upload, publishing, draft edits, unpublishing, deletion, escaping, stale writes, CSRF checks, chronological ordering, title/tag-free posts, tag filters, legacy records and redirects. Validate the public site and Access login on deployment; the owner's signed-in iPhone upload is a separate end-to-end check.
 
 ## Limits
-30 media files per entry. Photos are resized to 2400 pixels on the longest side. MP4/MOV video up to 500 MiB (multipart for files above 80 MiB); video is not transcoded. Keep the editor open for uploads. Drafts are explicitly saved, not continuously autosaved. Exact rendering and playback should be verified on the owner's iPhone.
+30 attachments per post. Photos are resized to 2400 pixels on the longest side; video up to 500 MiB (multipart above 80 MiB), not transcoded. Keep the editor open during uploads. Tags: up to 12 distinct tags, 60 characters each. Drafts are explicitly saved.
