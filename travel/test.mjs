@@ -53,3 +53,24 @@ assert.equal(oldUrl.status,308);assert.equal(oldUrl.headers.get('Location'),'htt
 const oldAdmin=await route(new Request('https://mennu.com/travel/admin'),env,()=>false);assert.equal(oldAdmin.status,308);assert.equal(oldAdmin.headers.get('Location'),'https://mennu.com/blog/admin');
 console.log('PASS: draft privacy, media upload, authenticated access, publishing, range playback, draft edits, stale writes, unpublishing, deletion, XSS escaping, cross-origin protection.');
 
+
+// Video posters inherit the original video's access rules.
+const pid=crypto.randomUUID(),vid=crypto.randomUUID();
+const videoDraft={date:'2026-12-29',title:'Video test',text:'',media:[]};
+let pv=await (await admin('/api/entries/'+pid,'PUT',{draft:videoDraft,mode:'draft',version:null})).json();
+const putBytes=(path,bytes,type)=>route(new Request('https://mennu.com/blog/admin/api'+path,{method:'PUT',headers:{origin:'https://mennu.com','content-type':type,'content-length':String(bytes.length)},body:bytes}),env,()=>true);
+assert.equal((await putBytes('/upload/'+pid+'/'+vid,new Uint8Array([1,2,3]),'video/mp4')).status,200);
+const jpeg=new Uint8Array([255,216,255,217]);
+assert.equal((await putBytes('/poster/'+pid+'/'+vid,jpeg,'image/jpeg')).status,200);
+videoDraft.media=[{id:vid,type:'video/mp4',caption:'Video'}];
+pv=await (await admin('/api/entries/'+pid,'PUT',{draft:videoDraft,mode:'draft',version:pv.version})).json();
+assert.equal((await pub('/poster/'+pid+'/'+vid)).status,404);
+assert.equal((await admin('/poster/'+pid+'/'+vid)).status,200);
+pv=await (await admin('/api/entries/'+pid,'PUT',{draft:videoDraft,mode:'publish',version:pv.version})).json();
+const posterResp=await pub('/poster/'+pid+'/'+vid);assert.equal(posterResp.status,200);assert.equal(posterResp.headers.get('content-type'),'image/jpeg');
+assert.ok((await (await pub('/entry/'+pid)).text()).includes('poster="/blog/poster/'+pid+'/'+vid+'"'));
+pv=await (await admin('/api/entries/'+pid,'PUT',{draft:videoDraft,mode:'unpublish',version:pv.version})).json();
+assert.equal((await pub('/poster/'+pid+'/'+vid)).status,404);
+assert.equal((await admin('/api/entries/'+pid,'DELETE',{version:pv.version})).status,200);
+assert.equal(await env.BUCKET.head('media/'+pid+'/'+vid+'.poster.jpg'),undefined);
+console.log('PASS: video poster upload, publication, privacy, unpublish, deletion.');
