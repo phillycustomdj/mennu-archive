@@ -74,3 +74,23 @@ assert.equal((await pub('/poster/'+pid+'/'+vid)).status,404);
 assert.equal((await admin('/api/entries/'+pid,'DELETE',{version:pv.version})).status,200);
 assert.equal(await env.BUCKET.head('media/'+pid+'/'+vid+'.poster.jpg'),undefined);
 console.log('PASS: video poster upload, publication, privacy, unpublish, deletion.');
+
+// Share metadata and optional attachment album links.
+const shareid=crypto.randomUUID(),first=crypto.randomUUID(),second=crypto.randomUUID();
+let sd={date:'2026-12-29',title:'Record finds',text:'A collection',media:[]};
+let sr=await(await admin('/api/entries/'+shareid,'PUT',{draft:sd,mode:'draft',version:null})).json();
+for(const mid of [first,second])assert.equal((await putBytes('/upload/'+shareid+'/'+mid,jpeg,'image/jpeg')).status,200);
+sd.media=[{id:first,type:'image/jpeg',caption:'First record',link:'https://open.spotify.com/album/test'},{id:second,type:'image/jpeg',caption:'Second record',link:'https://music.apple.com/us/album/example/123'}];
+sr=await(await admin('/api/entries/'+shareid,'PUT',{draft:sd,mode:'publish',version:sr.version})).json();
+const shareUrl=mid=>'https://mennu.com/blog/media/'+shareid+'/'+mid;
+let shareHtml=await(await pub('/entry/'+shareid)).text();
+assert.ok(shareHtml.includes('property="og:image" content="'+shareUrl(first)+'"'));
+assert.ok(shareHtml.includes('Listen on Spotify')&&shareHtml.includes('Listen on Apple Music'));
+sd.featureId=second;sr=await(await admin('/api/entries/'+shareid,'PUT',{draft:sd,mode:'draft',version:sr.version})).json();
+shareHtml=await(await pub('/entry/'+shareid)).text();assert.ok(shareHtml.includes('property="og:image" content="'+shareUrl(first)+'"'));
+sr=await(await admin('/api/entries/'+shareid,'PUT',{draft:sd,mode:'publish',version:sr.version})).json();
+shareHtml=await(await pub('/entry/'+shareid)).text();assert.ok(shareHtml.includes('property="og:image" content="'+shareUrl(second)+'"'));
+sd.media[0].link='javascript:alert(1)';
+assert.equal((await admin('/api/entries/'+shareid,'PUT',{draft:sd,mode:'draft',version:sr.version})).status,400);
+assert.ok(!(await(await admin('')).text()).includes('property="og:image"'));
+console.log('PASS: default and selected share images, private draft changes, Spotify and Apple links, unsafe links rejected.');
