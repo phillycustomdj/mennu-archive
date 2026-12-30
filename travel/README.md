@@ -19,3 +19,6 @@ Run `node travel/test.mjs` from the repo root. Tests exercise privacy, media upl
 
 ## Limits
 30 attachments per post. Photos are resized to 2400 pixels on the longest side; video up to 500 MiB (multipart above 80 MiB), not transcoded. Keep the editor open during uploads. Tags: up to 12 distinct tags, 60 characters each. Drafts are explicitly saved.
+
+## Video previews and homepage (December 29, 2026)
+Videos use actual JPEG frame posters, as on balls.mennu.com. Future uploads attempt to capture a frame on-device; the still is stored privately alongside its video and served only when the video is published (or the owner is signed in). Existing public museum videos were backfilled without changing their entries. Poster creation can fail on an unsupported browser/codec; the video itself still uploads. The archive production Worker's homepage module now places a direct mennu BLOG link alongside the four section buttons and moves the existing /archive/blog/ card into Project Archive under Blog Archive; the separate original Blogger card and all existing tabs remain. The blog route and archive URL are distinct. The deployed homepage module was edited in place, retaining the other modules and existing static assets.
