@@ -112,7 +112,7 @@ assert.ok(!ch.includes('First record'));
 assert.ok((await(await pub('/crate?filter=streamable')).text()).includes('Streamable record'));
 assert.ok(!(await(await pub('/crate?filter=streamable')).text()).includes('Elusive record'));
 assert.ok((await(await pub('/crate?filter=elusive')).text()).includes('Elusive record'));
-assert.ok((await(await pub(cratePath(streamId))).text()).includes('Listen on Bandcamp'));
+assert.ok((await(await pub(cratePath(streamId))).text()).includes('>Bandcamp</a>'));
 assert.ok((await(await pub(cratePath(elusiveId))).text()).includes('Next time you see it in the wild, buy it!'));
 assert.ok((await(await pub('/entry/'+crateId)).text()).includes('/blog'+cratePath(streamId)));
 cd.media[0].caption='Private changed caption';
@@ -122,3 +122,26 @@ cr=await(await admin('/api/entries/'+crateId,'PUT',{draft:cd,mode:'unpublish',ve
 assert.equal((await pub(cratePath(streamId))).status,404);
 assert.ok(!(await(await pub('/crate')).text()).includes('Streamable record'));
 console.log('PASS: Crate gallery, detail links, filters, unrelated posts excluded, draft and unpublish privacy.');
+
+// Official player URLs and additional Apple album links remain editable and draft-private.
+cd.media[0].link='https://open.spotify.com/album/0YLSrpDNCRZueScNtiBKR1';
+cd.media[0].appleLink='https://music.apple.com/us/album/welcome-to-goose-creek/715560740';
+cr=await(await admin('/api/entries/'+crateId,'PUT',{draft:cd,mode:'publish',version:cr.version})).json();
+assert.equal(cr.published.media[0].appleLink,cd.media[0].appleLink);
+const detailPlayers=await pub(cratePath(streamId)), playerHtml=await detailPlayers.text();
+assert.ok(playerHtml.includes('https://open.spotify.com/embed/album/0YLSrpDNCRZueScNtiBKR1'));
+assert.ok(playerHtml.includes('https://embed.music.apple.com/us/album/welcome-to-goose-creek/715560740'));
+assert.ok(detailPlayers.headers.get('content-security-policy').includes('frame-src https://open.spotify.com https://embed.music.apple.com'));
+const galleryResponse=await pub('/crate'), galleryHtml=await galleryResponse.text();
+assert.ok(galleryHtml.includes('>Spotify</a>')&&galleryHtml.includes('>Apple Music</a>'));
+assert.ok(!galleryHtml.includes('<iframe'));
+assert.ok(!galleryResponse.headers.get('content-security-policy').includes('frame-src'));
+cd.media[0].appleLink='https://evil.example/album/123';
+assert.equal((await admin('/api/entries/'+crateId,'PUT',{draft:cd,mode:'draft',version:cr.version})).status,400);
+cd.media[0].appleLink='https://music.apple.com/us/album/welcome-to-goose-creek/715560740?i=123';
+assert.equal((await admin('/api/entries/'+crateId,'PUT',{draft:cd,mode:'draft',version:cr.version})).status,400);
+cd.media[0].appleLink='';
+cd.media[0].link='https://open.spotify.com.evil.example/album/0YLSrpDNCRZueScNtiBKR1';
+cr=await(await admin('/api/entries/'+crateId,'PUT',{draft:cd,mode:'publish',version:cr.version})).json();
+assert.ok(!(await(await pub(cratePath(streamId))).text()).includes('<iframe'));
+console.log('PASS: dual Spotify and Apple official embeds, gallery text links, CSP, invalid secondary link rejection and untrusted embed prevention.');
